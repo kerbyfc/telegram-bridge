@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kerbyfc/telegram-bridge/internal/protocol"
 	"github.com/kerbyfc/telegram-bridge/internal/statusline"
 	"github.com/kerbyfc/telegram-bridge/internal/store"
 )
@@ -28,7 +27,6 @@ func (c *Core) contribute(sess *Session) {
 		Mode:      sess.disk.Mode,
 		TopicName: sess.disk.TopicName,
 		TopicURI:  c.topicURI(sess.disk.TopicID),
-		Fault:     sess.fault,
 	}
 
 	c.mu.Unlock()
@@ -82,36 +80,6 @@ func (c *Core) Refresh(now time.Time) {
 	}
 }
 
-// noteFault запоминает отказ самого моста и кладёт его в вклад. Отказы звонящего (негодный
-// вызов, снятый режим, незнакомая операция) отказом моста не считаются и в вклад не идут: это
-// поведение звонящего, а не состояние канала.
-//
-// Удачный ответ отказ снимает: ожившая сеть обязана убрать причину с экрана, иначе владелец
-// читал бы в полосе отказ, которого уже нет.
-func (c *Core) noteFault(conn *Conn, req protocol.Request, resp protocol.Response) {
-	c.mu.Lock()
-
-	sess := c.session(sessionOf(conn, req))
-	if sess == nil {
-		c.mu.Unlock()
-
-		return
-	}
-
-	fault, own := faultOf(resp)
-	if !own || sess.fault == fault {
-		c.mu.Unlock()
-
-		return
-	}
-
-	sess.fault = fault
-
-	c.mu.Unlock()
-
-	c.contribute(sess)
-}
-
 // topicURI — ссылка на тему, по которой владелец в неё переходит. Собирается средствами URL, а
 // не склейкой строк. Id чата без приставки супергруппы нечем адресовать — ссылки нет вовсе, и
 // заголовок кубика сохраняет свой прежний адрес.
@@ -132,26 +100,4 @@ func (c *Core) topicURI(topicID int64) string {
 	}
 
 	return link.String()
-}
-
-// faultOf читает в ответе отказ самого моста. Отвечает, относится ли ответ к состоянию канала
-// вовсе: отказ звонящего не трогает ни прежней причины, ни экрана.
-func faultOf(resp protocol.Response) (string, bool) {
-	if resp.OK {
-		return "", true
-	}
-
-	if resp.Error == nil {
-		return "", false
-	}
-
-	switch resp.Error.Code {
-	case protocol.CodeNoOwner, protocol.CodeVersion, protocol.CodeNetwork, protocol.CodeTLSUntrusted:
-		return resp.Error.Text, true
-	case protocol.CodeBadRequest, protocol.CodeUnknownOp, protocol.CodeNoMode, protocol.CodeRateLimited,
-		protocol.CodeNoTopic, protocol.CodeTelegramRefused:
-		return "", false
-	}
-
-	return "", false
 }

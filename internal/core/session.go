@@ -48,10 +48,6 @@ type Session struct {
 	lastEdit time.Time
 	percent  int
 
-	// fault — последний отказ самого моста по этой сессии: он уезжает полем `error` вклада в
-	// статусную строку. На диске его нет: причина отказа канала верна ровно пока жив процесс,
-	// который её узнал, а перезапуск службы её не наследует.
-	fault string
 	// contributedAt — когда вклад в статусную строку писался последний раз. По нему сторож
 	// освежает вклад тактом службы, чтобы срок годности не переживал интервал между записями.
 	contributedAt time.Time
@@ -297,7 +293,6 @@ func newSession(disk store.Session) *Session {
 		handed:          map[string]uint64{},
 		lastEdit:        time.Time{},
 		percent:         0,
-		fault:           "",
 		contributedAt:   time.Time{},
 		typingStop:      nil,
 		turn:            "",

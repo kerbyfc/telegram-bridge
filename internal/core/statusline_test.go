@@ -209,38 +209,41 @@ func TestRefreshKeepsContributionFresh(t *testing.T) {
 	}
 }
 
-// TestBridgeFaultShowsInContribution: отказ самого моста уезжает полем `error` того же вклада —
-// режим обязан быть виден владельцу и когда показывать нечего, это аварийный канал. Отказ
-// звонящего туда не идёт: это его поведение, а не состояние канала.
-func TestBridgeFaultShowsInContribution(t *testing.T) {
+// TestContributionNeverCarriesError: отказ — не поле вклада. Строка состояния о состоянии канала
+// не знает вовсе (решение владельца 02.12.2026: имя чата ошибкой не подменяется), владелец
+// узнаёт об отказе тостом своего средства сессии. Отказ звонкого и удачный ответ вклад не
+// трогают.
+func TestContributionNeverCarriesError(t *testing.T) {
 	t.Parallel()
 
 	stand := newRig(t)
 	conn, _ := stand.mod(modeSession, topicAlpha)
+	before := stand.contribution()
 
 	bad := stand.req(protocol.OpSay)
 	bad.V = protocol.Version + 1
 	bad.Session = modeSession
 
-	refused := stand.do(conn, bad)
-	if refused.OK {
+	if refused := stand.do(conn, bad); refused.OK {
 		t.Fatal("кадр чужой версии принят")
 	}
 
-	got := stand.contribution()
-	if len(got.Items) != 1 || !strings.Contains(got.Items[0].Error, "звонящий") {
-		t.Fatalf("расхождение версий не попало в вклад: %+v", got.Items)
-	}
-
-	// Негодный вызов состоянием канала не считается: прежняя причина не трогается, а своей не
-	// заводится.
 	ok := stand.do(conn, stand.req(protocol.OpModeStatus))
 	if !ok.OK {
 		t.Fatalf("mode.status отказал: %+v", ok.Error)
 	}
 
-	got = stand.contribution()
-	if got.Items[0].Error != "" {
-		t.Fatalf("удачный ответ не снял отказ с вклада: %q", got.Items[0].Error)
+	after := stand.contribution()
+	if len(after.Items) != len(before.Items) {
+		t.Fatalf("вклад изменился от кадров мимо него: %+v против %+v", before.Items, after.Items)
+	}
+
+	raw, err := os.ReadFile(stand.segmentPath())
+	if err != nil {
+		t.Fatalf("вклад не прочитан: %v", err)
+	}
+
+	if strings.Contains(string(raw), `"error"`) {
+		t.Fatalf("вклад несёт поле error: %s", raw)
 	}
 }

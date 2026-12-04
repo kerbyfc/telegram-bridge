@@ -11,15 +11,8 @@ import (
 
 // Handle исполняет один запрос соединения. Ответ сопоставляется с запросом по `rid`, поэтому
 // единственный долгий запрос — `delivery.wait` — не мешает коротким идти мимо него.
-//
-// Исход каждого запроса проходит через вклад в статусную строку: отказ самого моста владелец
-// обязан видеть в полосе, а не узнавать по тишине в теме.
 func (c *Core) Handle(ctx context.Context, conn *Conn, req protocol.Request) protocol.Response {
-	resp := c.answer(ctx, conn, req)
-
-	c.noteFault(conn, req, resp)
-
-	return resp
+	return c.answer(ctx, conn, req)
 }
 
 // answer исполняет запрос: версия, приветствие, граница роли и разбор операции.

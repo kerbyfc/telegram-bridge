@@ -47,7 +47,7 @@ func TestModeOnPutsTopicIntoCubeTitle(t *testing.T) {
 	writer := statusline.New(root)
 
 	err := writer.Write(session, statusline.State{
-		Mode: true, TopicName: "06-служба", TopicURI: "https://t.me/c/500/42", Fault: "",
+		Mode: true, TopicName: "06-служба", TopicURI: "https://t.me/c/500/42",
 	})
 	if err != nil {
 		t.Fatalf("вклад не записан: %v", err)
@@ -78,13 +78,13 @@ func TestModeOffLeavesLivingProviderWithoutItems(t *testing.T) {
 	writer := statusline.New(root)
 
 	err := writer.Write(session, statusline.State{
-		Mode: true, TopicName: "тема", TopicURI: "https://t.me/c/500/42", Fault: "",
+		Mode: true, TopicName: "тема", TopicURI: "https://t.me/c/500/42",
 	})
 	if err != nil {
 		t.Fatalf("вклад не записан: %v", err)
 	}
 
-	err = writer.Write(session, statusline.State{Mode: false, TopicName: "тема", TopicURI: "", Fault: ""})
+	err = writer.Write(session, statusline.State{Mode: false, TopicName: "тема", TopicURI: ""})
 	if err != nil {
 		t.Fatalf("снятие режима не записано: %v", err)
 	}
@@ -104,29 +104,32 @@ func TestModeOffLeavesLivingProviderWithoutItems(t *testing.T) {
 	}
 }
 
-// TestFaultRidesTheSameContribution: отказ самого моста уезжает полем `error` того же вклада, а
-// имя темы при включённом режиме остаётся рядом — bash-читатель `error` не знает, и без кусков
-// режим пропал бы у него с экрана вовсе.
-func TestFaultRidesTheSameContribution(t *testing.T) {
+// TestContributionCarriesNoError: отказа в вкладе нет вовсе — поля `error` у сегмента нет
+// (решение владельца 02.12.2026: имя чата ошибкой не подменяется), владелец узнаёт об отказе
+// тостом средства сессии, а не из строки.
+func TestContributionCarriesNoError(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
 	writer := statusline.New(root)
 
-	err := writer.Write(session, statusline.State{
-		Mode: true, TopicName: "тема", TopicURI: "", Fault: "network: сеть не отвечает",
-	})
+	err := writer.Write(session, statusline.State{Mode: true, TopicName: "тема", TopicURI: ""})
 	if err != nil {
 		t.Fatalf("вклад не записан: %v", err)
 	}
 
-	got := read(t, writer.SegmentPath(session))
-	if len(got.Items) != 1 || got.Items[0].Error != "network: сеть не отвечает" {
-		t.Fatalf("отказ моста не попал в вклад: %+v", got.Items)
+	raw, err := os.ReadFile(writer.SegmentPath(session))
+	if err != nil {
+		t.Fatalf("вклад не прочитан: %v", err)
 	}
 
-	if len(got.Items[0].Parts) != 1 {
-		t.Fatalf("имя темы пропало вместе с отказом: %+v", got.Items[0])
+	if strings.Contains(string(raw), `"error"`) {
+		t.Fatalf("вклад несёт поле error: %s", raw)
+	}
+
+	got := read(t, writer.SegmentPath(session))
+	if len(got.Items) != 1 || len(got.Items[0].Parts) != 1 || got.Items[0].Parts[0].Text != "тема" {
+		t.Fatalf("имя темы не встало во вклад: %+v", got.Items)
 	}
 }
 
@@ -138,7 +141,7 @@ func TestReplaceNeverLeavesTargetMissing(t *testing.T) {
 
 	root := t.TempDir()
 	writer := statusline.New(root)
-	state := statusline.State{Mode: true, TopicName: "первая", TopicURI: "", Fault: ""}
+	state := statusline.State{Mode: true, TopicName: "первая", TopicURI: ""}
 
 	for _, name := range []string{"первая", "вторая", "третья"} {
 		state.TopicName = name
@@ -172,7 +175,7 @@ func TestNoRootNoWriting(t *testing.T) {
 
 	writer := statusline.New("")
 
-	err := writer.Write(session, statusline.State{Mode: true, TopicName: "тема", TopicURI: "", Fault: ""})
+	err := writer.Write(session, statusline.State{Mode: true, TopicName: "тема", TopicURI: ""})
 	if err != nil {
 		t.Fatalf("писатель без корня назвал отказ: %v", err)
 	}
@@ -194,7 +197,7 @@ func TestSessionlessContributionPanics(t *testing.T) {
 	}()
 
 	_ = statusline.New(t.TempDir()).Write("", statusline.State{
-		Mode: true, TopicName: "тема", TopicURI: "", Fault: "",
+		Mode: true, TopicName: "тема", TopicURI: "",
 	})
 }
 
