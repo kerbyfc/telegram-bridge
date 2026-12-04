@@ -75,9 +75,6 @@ type State struct {
 	// TopicURI — ссылка на саму тему; адресовать нечего — пусто, и заголовок сохраняет свой
 	// прежний адрес, а не получает пустой.
 	TopicURI string
-	// Fault — отказ самого моста (`no-owner`, `version`, `network`, `tls-untrusted`). Режим
-	// обязан быть виден владельцу и когда показывать нечего: это аварийный канал.
-	Fault string
 }
 
 // part — кусок текста сегмента.
@@ -95,7 +92,6 @@ type item struct {
 	Order int    `json:"order"`
 	Parts []part `json:"parts,omitempty"`
 	URI   string `json:"uri,omitempty"`
-	Error string `json:"error,omitempty"`
 }
 
 // bashPatch — заплатка одного-единственного потребителя: нынешнего bash-читателя
@@ -187,30 +183,22 @@ func (w *Writer) Write(session string, state State) error {
 // items собирает вклад. Режим включён — ровно один сегмент с именем темы; режим выключен —
 // пустой массив, то есть «поставщик жив, показывать нечего».
 //
-// Отказ самого моста идёт полем `error` того же сегмента: читатель печатает его на месте кусков,
-// и владелец видит причину там, где ждал имя темы. При включённом режиме куски остаются рядом с
-// отказом — bash-читатель `error` не знает, и без кусков режим пропал бы у него с экрана вовсе.
+// Отказа самого моста в вкладе нет вовсе (решение владельца 02.12.2026 — имя чата ошибкой не
+// подменяется): строка о состоянии канала не знает, владельцу его говорит тостом средство
+// сессии.
 func items(state State) []item {
-	if !state.Mode && state.Fault == "" {
+	if !state.Mode {
 		return []item{}
 	}
 
-	one := item{
+	return []item{{
 		ID:    SegmentID,
 		Kind:  SegmentKind,
 		Row:   TitleRow,
 		Order: 0,
-		Parts: nil,
-		URI:   "",
-		Error: state.Fault,
-	}
-
-	if state.Mode {
-		one.Parts = []part{{Text: state.TopicName, Color: NameColor}}
-		one.URI = state.TopicURI
-	}
-
-	return []item{one}
+		Parts: []part{{Text: state.TopicName, Color: NameColor}},
+		URI:   state.TopicURI,
+	}}
 }
 
 // patch собирает заплатку bash-читателя: имя темы и её адрес словами, без разбора кусков.
