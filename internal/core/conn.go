@@ -89,6 +89,18 @@ func (c *Core) hello(ctx context.Context, conn *Conn, req protocol.Request) prot
 		return failure(req.RID, err)
 	}
 
+	// след передачи беседы ищется до замка состояния: чтение транскриптов в него не берётся.
+	// Ищется один раз, для сессии, которой у службы ещё нет: перезапуск мода своей сессии след
+	// не перечитывает
+	c.mu.Lock()
+	fresh := c.session(req.Session) == nil
+	c.mu.Unlock()
+
+	pred := ""
+	if fresh && req.Client == string(protocol.ClientClaudeCode) {
+		pred = c.predecessor(req.Session)
+	}
+
 	c.mu.Lock()
 	c.greet(conn, req, kind)
 
@@ -100,6 +112,11 @@ func (c *Core) hello(ctx context.Context, conn *Conn, req protocol.Request) prot
 
 	sess := c.sessionOrNew(req)
 	sess.adopt(req)
+	// вклады строки — после замка: contribute сам его берёт, и из-под замка он мёртв
+	var lost *Session
+	if pred != "" {
+		lost = c.handOver(sess, pred)
+	}
 
 	displaced := c.takeOver(sess, conn)
 	resp := c.greeting(sess, req)
@@ -110,6 +127,13 @@ func (c *Core) hello(ctx context.Context, conn *Conn, req protocol.Request) prot
 	// на чем, а сессия теперь не его.
 	for _, waiter := range displaced {
 		waiter.resolve(nil)
+	}
+
+	// прежняя сессия потеряла режим и тему: её вклад гасится здесь же, вместе с вкладом
+	// продолжения, вставшего к теме
+	if lost != nil {
+		c.contribute(lost)
+		c.contribute(sess)
 	}
 
 	if resp.Revived {
